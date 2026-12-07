@@ -36,6 +36,9 @@
     : window[app]?.request && ((m, p) => window[app].request(m, p).then(
         (result) => ({ ok: true, result }),
         (e) => ({ ok: false, error: String(e?.message ?? e) })));
+  // PhotoCraft 0.24 made its control channel desktop only, so its web build answers no requests
+  // (patch.py adds no window.craftRemote to it). Say so at once instead of waiting for an API.
+  const noApi = app === "photocraft" ? `${title} in the browser has no control channel (desktop only since 0.24)` : null;
   const ready = new Promise((resolve) => {
     const wait = () => (api() ? resolve(api()) : setTimeout(wait, 200));
     wait();
@@ -103,6 +106,7 @@
           return { ok: true, result: await files.handle(params) };
         }
         : async () => {
+          if (noApi) return { ok: false, error: noApi };
           const request = await ready;
           const run = () => withFiles(...reroute(msg.method, params), request);
           return files ? files.during(run) : run();
