@@ -2,7 +2,8 @@
 
 Adds `window.craftRemote` (remote.rs) where the app has no page API of its own, and page
 storage (storage.rs, `window.craftStorage`) where supported. filmcraft, effectcraft and vectorcraft (0.16+) already
-publish `window.<app>.request`.
+publish `window.<app>.request`. photocraft 0.24 made its control channel desktop only, so it gets
+page storage but no `window.craftRemote`.
 """
 import pathlib
 import re
@@ -11,11 +12,6 @@ import sys
 WASM = '#[cfg(target_arch = "wasm32")]\n'
 # app: (file declaring `mod web;`, text of the one web.rs line to add the hook after, hook)
 REMOTE = {
-    "photocraft": (
-        "src/main.rs",
-        "let mut app = PhotocraftApp::new(session, services(",
-        "                    app = app.with_control(crate::remote::install(&cc.egui_ctx));\n",
-    ),
     "lightcraft": (
         "src/lib.rs",
         "let mut app = LightcraftApp::new(session, services)",
@@ -31,8 +27,9 @@ STORAGE = {
         [
             (
                 "apps/photocraft-web/src/web.rs",
-                re.compile(r"PhotocraftApp::new\(session, (services\(.*\))\);$", re.M),
-                r"PhotocraftApp::new(session, { let mut s = \1; crate::storage::install(&mut s); s });",
+                # 0.24 builds the services on their own line, before the app.
+                re.compile(r"(let mut services = services\(inbox\.clone\(\), .*\);)$", re.M),
+                r"\1 crate::storage::install(&mut services);",
             ),
             # A file picked from the cloud opens with its cloud: path, so Save writes it back.
             (
@@ -51,12 +48,19 @@ STORAGE = {
                 # 0.18 added a stylus argument, so match whatever follows the inbox; 0.24's
                 # rustfmt puts the call on the next line.
                 re.compile(r"let services =\s*(services\(host\.inbox\.clone\(\), .*\));$", re.M),
-                r"let mut services = \1; crate::storage::install(&mut services, host.inbox.clone(), ctx.clone());",
+                r"let mut services = \1; crate::storage::install(&mut services);",
             ),
+            # 0.25: File › Open asks the host's file service.
             (
-                "crates/ui-egui/src/app/files.rs",
-                "io::open_bytes(self, &name, &bytes, None)",
-                """io::open_bytes(self, name.rsplit('/').next().filter(|_| name.starts_with("cloud:")).unwrap_or(name.as_str()), &bytes, name.starts_with("cloud:").then(|| name.clone()))""",
+                "apps/vectorcraft-web/src/web.rs",
+                ".files(Arc::new(files))",
+                ".files(Arc::new(crate::storage::PageFiles::new(files, ctx.clone())))",
+            ),
+            # 0.25 opens arrived files through io::open_bytes_reporting.
+            (
+                "crates/ui-egui/src/io/open.rs",
+                "match open_bytes(app, name, bytes, None) {",
+                """match open_bytes(app, name.rsplit('/').next().filter(|_| name.starts_with("cloud:")).unwrap_or(name), bytes, name.starts_with("cloud:").then(|| name.to_string())) {""",
             ),
             (
                 "crates/ui-egui/src/io/save.rs",
