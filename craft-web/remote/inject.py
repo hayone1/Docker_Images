@@ -1,5 +1,6 @@
 """Inline craft-files.js, craft-remote.js, craft-embed.js and craft-storage.js into a built site: python3 inject.py <app> <site dir>."""
 import hashlib
+import json
 import pathlib
 import re
 import sys
@@ -7,6 +8,10 @@ import sys
 app, site = sys.argv[1], pathlib.Path(sys.argv[2])
 here = pathlib.Path(__file__).parent
 script = "".join((here / f).read_text(encoding="utf-8") for f in ("craft-files.js", "craft-remote.js", "craft-embed.js", "craft-storage.js"))
+if app == "blender":
+    blender = here.parent / "blender"
+    bridge = json.dumps((blender / "bridge.py").read_text(encoding="utf-8")).replace("<", "\\u003c")
+    script += (blender / "blender-bridge.js").read_text(encoding="utf-8").replace("BRIDGE_PY]", f"{bridge}]")
 index = site / "index.html"
 html = index.read_text(encoding="utf-8")
 if html.count("</head>") != 1:

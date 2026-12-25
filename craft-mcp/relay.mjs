@@ -36,11 +36,13 @@ const BRIDGE = {
   wordcraft: (p) => ["--connect", `127.0.0.1:${p}`],
   gridcraft: (p) => ["--connect", String(p)],
   deckcraft: (p) => ["--connect", `127.0.0.1:${p}`],
+  blender: (p) => ["--connect", `127.0.0.1:${p}`], // blender-cli.mjs
 };
 // The CLIs that read the control token from the environment rather than from a flag.
 const BRIDGE_ENV = {
   wordcraft: () => ({ WORDCRAFT_CONTROL_KEY: token }),
   gridcraft: () => ({ GRIDCRAFT_CONTROL_TOKEN: token }),
+  blender: () => ({ BLENDER_CONTROL_TOKEN: token }),
 };
 
 const PUBLIC_HOST = process.env.PUBLIC_HOST;
