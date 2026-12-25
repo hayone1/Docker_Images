@@ -46,8 +46,8 @@ STORAGE = {
             (
                 "apps/vectorcraft-web/src/web.rs",
                 # 0.18 added a stylus argument, so match whatever follows the inbox; 0.24's
-                # rustfmt puts the call on the next line.
-                re.compile(r"let services =\s*(services\(host\.inbox\.clone\(\), .*\));$", re.M),
+                # rustfmt puts the call on the next line; 0.27 declares it `let mut`.
+                re.compile(r"let (?:mut )?services =\s*(services\(host\.inbox\.clone\(\), .*\));$", re.M),
                 r"let mut services = \1; crate::storage::install(&mut services);",
             ),
             # 0.25: File › Open asks the host's file service.
@@ -56,11 +56,14 @@ STORAGE = {
                 ".files(Arc::new(files))",
                 ".files(Arc::new(crate::storage::PageFiles::new(files, ctx.clone())))",
             ),
-            # 0.25 opens arrived files through io::open_bytes_reporting.
+            # 0.25 opens arrived files through io::open_bytes_reporting; 0.27 moved its body to
+            # open_bytes_reporting_at, which takes the path the document saves back to.
             (
                 "crates/ui-egui/src/io/open.rs",
-                "match open_bytes(app, name, bytes, None) {",
-                """match open_bytes(app, name.rsplit('/').next().filter(|_| name.starts_with("cloud:")).unwrap_or(name), bytes, name.starts_with("cloud:").then(|| name.to_string())) {""",
+                "    open_bytes_reporting_at(app, name, bytes, None);",
+                '    let cloud = name.starts_with("cloud:").then(|| name.to_string());\n'
+                "    let name = name.rsplit('/').next().filter(|_| cloud.is_some()).unwrap_or(name);\n"
+                "    open_bytes_reporting_at(app, name, bytes, cloud);",
             ),
             (
                 "crates/ui-egui/src/io/save.rs",
