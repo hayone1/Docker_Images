@@ -94,6 +94,14 @@ STORAGE = {
                 '            let cloud = name.starts_with("cloud:").then_some(name.as_str());\n'
                 "            if let Err(e) = self.open_bytes_from(cloud.and_then(|p| p.rsplit('/').next()).unwrap_or(&name), &bytes, cloud) {",
             ),
+            # A page's write ends after the app's call, and can fail then. The app's own Save keeps
+            # the document unsaved for that (write_unconfirmed); do the same for app.save.
+            (
+                "crates/ui-egui/src/app/files.rs",
+                "        let (doc, revision) = (state.doc.id, state.revision);\n",
+                "        let revision = saved_revision_after_write(!self.services.write_unconfirmed, state.revision, state.saved_revision);\n"
+                "        let doc = state.doc.id;\n",
+            ),
         ],
     ),
     "vectorcraft": (

@@ -36,10 +36,19 @@
     : window[app]?.request && ((m, p) => window[app].request(m, p).then(
         (result) => ({ ok: true, result }),
         (e) => ({ ok: false, error: String(e?.message ?? e) })));
-  const ready = new Promise((resolve) => {
-    const wait = () => (api() ? resolve(api()) : setTimeout(wait, 200));
+  // EffectCraft sets window.effectcraft before its engine starts, which takes a minute on a first
+  // visit; a request sent before then fails inside wasm-bindgen. Wait for its start (or its error).
+  const starting = () => app === "effectcraft" && window.effectcraftLoad?.readyMs === undefined;
+  const ready = new Promise((resolve, reject) => {
+    const wait = () => {
+      const error = app === "effectcraft" && window.effectcraftLoad?.error;
+      if (error) reject(new Error(`${title} didn't start: ${error}`));
+      else if (api() && !starting()) resolve(api());
+      else setTimeout(wait, 200);
+    };
     wait();
   });
+  ready.catch(() => {}); // each request reports the error itself
 
   // Requests that name a file (craft-storage.js keeps the files; the app's storage.rs asks it).
   // The app reads and writes at once, while craft-storage needs promises: read the file before
@@ -112,16 +121,19 @@
         }
         : async () => {
           const request = await ready;
-          const run = () => withFiles(...reroute(msg.method, params), request);
+          // The connection can end while a request waits, and what the page lends can change with it.
+          const live = (m, p) => ws === socket ? request(m, p) : Promise.resolve({ ok: false, error: "the relay connection ended" });
+          const run = () => withFiles(...reroute(msg.method, params), live);
           return files ? files.during(run) : run();
         };
       const reply = await answer().catch((e) => ({ ok: false, error: String(e?.message ?? e) }));
       if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ ...reply, id: msg.id ?? null }));
     };
   };
-  const disconnect = () => {
+  // forget: false ends the connection in this page only, and keeps a stored one for the next visit.
+  const disconnect = ({ forget = true } = {}) => {
     session = null;
-    save(null);
+    if (forget) save(null);
     const socket = ws;
     ws = null;
     socket?.close();

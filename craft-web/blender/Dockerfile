@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Blender in the browser (https://github.com/HeyPuter/blender-wasm) as a craft app: upstream's
+# Blender in the browser (https://github.com/HeyPuter/blender-wasm): upstream's
 # prebuilt site, the page scripts of craft-web/remote, and bridge.py, which lets an MCP client
 # drive the open Blender through craft-mcp. Build from craft-web/:
 #   docker build -f blender/Dockerfile -t hayone/blender:remote .

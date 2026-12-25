@@ -40,6 +40,8 @@ const BRIDGE = {
 };
 // The CLIs that read the control token from the environment rather than from a flag.
 const BRIDGE_ENV = {
+  vectorcraft: () => ({ VECTORCRAFT_CONTROL_TOKEN: token }),
+  effectcraft: () => ({ EFFECTCRAFT_CONTROL_TOKEN: token }),
   wordcraft: () => ({ WORDCRAFT_CONTROL_KEY: token }),
   gridcraft: () => ({ GRIDCRAFT_CONTROL_TOKEN: token }),
   blender: () => ({ BLENDER_CONTROL_TOKEN: token }),
@@ -98,15 +100,14 @@ const answer = (entry, reply) => {
 // The bridge server one CLI connects to, relaying to the tab of `slot` (<key>/<app>).
 // The CLI authenticates with the token in one `auth {token}` frame, or (photocraft 0.23+) with a
 // challenge: `auth.challenge {clientNonce}` is answered with {serverNonce, serverProof}, then
-// `auth {proof}`. A proof is HMAC-SHA256 keyed by the token over "<app>-control-v1 <role>\n<client
-// nonce>\n<server nonce>", in hex (photocraft's docs/control-protocol.md).
-const proof = (app, role, clientNonce, serverNonce) =>
-  createHmac("sha256", token).update(`${app}-control-v1 ${role}\n${clientNonce}\n${serverNonce}`).digest("hex");
+// `auth {proof}`. A proof is HMAC-SHA256 keyed by the token over "photocraft-control-v1 <role>\n<client
+// nonce>\n<server nonce>", in hex. The label is the same for every app (craft-libs' automation crate).
+const proof = (role, clientNonce, serverNonce) =>
+  createHmac("sha256", token).update(`photocraft-control-v1 ${role}\n${clientNonce}\n${serverNonce}`).digest("hex");
 const HEX256 = /^[0-9a-f]{64}$/;
 
 const controlServer = (slot) => net.createServer((socket) => {
   const reply = (msg) => socket.write(`${JSON.stringify(msg)}\n`);
-  const app = slot.split("/")[1];
   let challenge = null; // [client nonce, server nonce] until the `auth` that answers it
   createInterface({ input: socket }).on("line", (line) => {
     let msg;
@@ -118,13 +119,13 @@ const controlServer = (slot) => net.createServer((socket) => {
       if (!HEX256.test(clientNonce)) return reply(refused);
       const serverNonce = randomBytes(32).toString("hex");
       challenge = [clientNonce, serverNonce];
-      return reply({ id, ok: true, result: { serverNonce, serverProof: proof(app, "server", clientNonce, serverNonce) } });
+      return reply({ id, ok: true, result: { serverNonce, serverProof: proof("server", clientNonce, serverNonce) } });
     }
     if (msg.method === "auth") {
       const answered = challenge;
       challenge = null;
       const ok = answered
-        ? same(String(msg.params?.proof ?? "").toLowerCase(), proof(app, "client", ...answered))
+        ? same(String(msg.params?.proof ?? "").toLowerCase(), proof("client", ...answered))
         // wordcraft sends {method: "auth", key} with the key beside the method.
         : [msg.params?.token, msg.params?.key, msg.key].includes(token);
       return reply(ok ? { id, ok, result: { authenticated: true } } : refused);
