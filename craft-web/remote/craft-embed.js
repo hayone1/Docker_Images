@@ -74,8 +74,12 @@
     }
     origin = e.origin;
     filesOn = files;
-    lend(files ? e.data.files : null);
     const session = e.data.session && typeof e.data.session === "object" ? e.data.session : null;
+    // A connection the page already had (stored, or from a link) isn't the editor's: it must not
+    // reach the files that the editor starts to lend.
+    const wasLending = lending;
+    lend(files ? e.data.files : null);
+    if (lending && !wasLending && !session && A.session) A.disconnect({ forget: false });
     const needed = session ? A.session?.tab !== session.tab : A.state === "replaced";
     if (needed && !joining) joining = join(session).finally(() => { joining = null; });
     tell();
