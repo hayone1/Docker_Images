@@ -27,7 +27,11 @@ IMPORT = {
     "svg": lambda p: bpy.ops.import_curve.svg(filepath=p),
 }
 EXPORT = {
-    "glb": lambda p, sel: bpy.ops.export_scene.gltf(filepath=p, export_format="GLB", use_selection=sel),
+    # Modifiers go into the file, as in the other formats. The exporter drops shape keys when it applies
+    # modifiers, so a scene with shape keys keeps them instead.
+    "glb": lambda p, sel: bpy.ops.export_scene.gltf(
+        filepath=p, export_format="GLB", use_selection=sel,
+        export_apply=not any(getattr(o.data, "shape_keys", None) for o in bpy.data.objects)),
     "fbx": lambda p, sel: bpy.ops.export_scene.fbx(filepath=p, use_selection=sel),
     "obj": lambda p, sel: bpy.ops.wm.obj_export(filepath=p, export_selected_objects=sel),
     "stl": lambda p, sel: bpy.ops.wm.stl_export(filepath=p, export_selected_objects=sel),
@@ -48,7 +52,7 @@ def existing(path):
     for p in (path, in_work(path)):
         if p and os.path.isfile(p):
             return p
-    raise FileNotFoundError(f"{path} isn't in Blender's files. Send it first (craft_send_file); it lands in {WORK}.")
+    raise FileNotFoundError(f"{path} isn't in Blender's files. Send it first (send_file); it lands in {WORK}.")
 
 
 def plain(v):
