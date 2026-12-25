@@ -39,10 +39,19 @@
   // PhotoCraft 0.24 made its control channel desktop only, so its web build answers no requests
   // (patch.py adds no window.craftRemote to it). Say so at once instead of waiting for an API.
   const noApi = app === "photocraft" ? `${title} in the browser has no control channel (desktop only since 0.24)` : null;
-  const ready = new Promise((resolve) => {
-    const wait = () => (api() ? resolve(api()) : setTimeout(wait, 200));
+  // EffectCraft sets window.effectcraft before its engine starts, which takes a minute on a first
+  // visit; a request sent before then fails inside wasm-bindgen. Wait for its start (or its error).
+  const starting = () => app === "effectcraft" && window.effectcraftLoad?.readyMs === undefined;
+  const ready = new Promise((resolve, reject) => {
+    const wait = () => {
+      const error = app === "effectcraft" && window.effectcraftLoad?.error;
+      if (error) reject(new Error(`${title} didn't start: ${error}`));
+      else if (api() && !starting()) resolve(api());
+      else setTimeout(wait, 200);
+    };
     wait();
   });
+  ready.catch(() => {}); // each request reports the error itself
 
   // Requests that name a file (craft-storage.js keeps the files; the app's storage.rs asks it).
   // The app reads and writes at once, while craft-storage needs promises: read the file before
