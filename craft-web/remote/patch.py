@@ -160,12 +160,12 @@ def ungate(path, needle, count):
         if line.strip() != DESKTOP_ONLY:
             continue
         # Other attributes and comments may stand between the gate and its line.
-        guarded = next((l for l in lines[i + 1 :] if not l.lstrip().startswith(("#[", "//"))), "")
+        guarded = next((line for line in lines[i + 1 :] if not line.lstrip().startswith(("#[", "//"))), "")
         if needle in guarded:
             gates.append(i)
     if len(gates) != count:
         sys.exit(f"patch.py: {path} has {len(gates)} desktop-only gates, not {count}, on:\n{needle}")
-    path.write_text("".join(l for i, l in enumerate(lines) if i not in gates), encoding="utf-8")
+    path.write_text("".join(line for i, line in enumerate(lines) if i not in gates), encoding="utf-8")
 
 
 def add_module(root, crate, mod_file, name, ui):

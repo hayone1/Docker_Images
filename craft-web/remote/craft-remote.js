@@ -44,11 +44,19 @@
   // Requests that name a file (craft-storage.js keeps the files; the app's storage.rs asks it).
   // The app reads and writes at once, while craft-storage needs promises: read the file before
   // the request, and wait for the writes after it, so the reply says whether the file is saved.
+  // They run one at a time: craft-storage doesn't know which request a write belongs to, so with two
+  // at once, one reply could report the other's error, or success before its own write ends.
   // Only photocraft's storage.rs answers the app's file requests so far.
   const FILE_METHODS = app === "photocraft" ? { "app.open": { read: true }, "app.save": {}, "ui.screenshot": {} } : {};
-  const withFiles = async (method, params, request) => {
+  let lastFile = Promise.resolve();
+  const withFiles = (method, params, request) => {
     const storage = window.craftStorage;
     if (!storage?.automationPrepare || !Object.hasOwn(FILE_METHODS, method)) return request(method, params);
+    const run = lastFile.then(() => fileRequest(storage, method, params, request));
+    lastFile = run.catch(() => {});
+    return run;
+  };
+  const fileRequest = async (storage, method, params, request) => {
     if (typeof params.path === "string" && params.path) {
       try { await storage.automationPrepare(params.path, FILE_METHODS[method]); }
       catch (e) { return { ok: false, error: String(e?.message ?? e) }; }
