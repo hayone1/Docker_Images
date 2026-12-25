@@ -115,6 +115,20 @@ jobs:
           workspaces: src
           key: ${{ matrix.app }}-web
 
+      # vectorcraft 0.27's wasm is too big for the runner's 16 GB: the released wasm-bindgen needs
+      # about 21 GB, and wasm-opt runs out too, which kills the runner. Its own release workflow
+      # uses these two actions for that. If the first one can't build, it warns and Trunk
+      # downloads the released wasm-bindgen.
+      - name: Install wasm-bindgen with lower memory use
+        if: steps.exists.outputs.skip != 'true' && env.FROM_SOURCE == 'true' && matrix.app == 'vectorcraft'
+        uses: storytold/craft-common-actions/actions/install-wasm-bindgen@ba64bd016780c46d7f17fdc0538b19d5e443f6ab
+        with:
+          lockfile: src/Cargo.lock
+
+      - name: Add swap for the wasm build
+        if: steps.exists.outputs.skip != 'true' && env.FROM_SOURCE == 'true' && matrix.app == 'vectorcraft'
+        uses: storytold/craft-common-actions/actions/add-swap@ba64bd016780c46d7f17fdc0538b19d5e443f6ab
+
       - name: Build patched web app
         if: steps.exists.outputs.skip != 'true' && env.FROM_SOURCE == 'true'
         working-directory: src
