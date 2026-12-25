@@ -129,6 +129,29 @@ jobs:
         if: steps.exists.outputs.skip != 'true' && env.FROM_SOURCE == 'true' && matrix.app == 'vectorcraft'
         uses: storytold/craft-common-actions/actions/add-swap@ba64bd016780c46d7f17fdc0538b19d5e443f6ab
 
+      - name: Fetch the fonts and translations upstream releases build with
+        # Without them the app still builds, but with fewer fonts and an English-only interface.
+        # The app's source at this release pins both: craft-i18n in craft-i18n.rev, craft-fonts in
+        # its release workflow, where web-craft-fonts says whether the web build takes them.
+        if: steps.exists.outputs.skip != 'true' && env.FROM_SOURCE == 'true'
+        run: |
+          set -euo pipefail
+          fetch() { # <repo> <commit> <variable prefix>
+            [[ "$2" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::$1: '$2' is not a commit"; exit 1; }
+            git init -q "$1"
+            git -C "$1" fetch -q --depth 1 "https://github.com/storytold/$1" "$2"
+            git -C "$1" checkout -q FETCH_HEAD
+            { echo "$3_DIR=$GITHUB_WORKSPACE/$1"; echo "$3_REQUIRED=1"; } >> "$GITHUB_ENV"
+            echo "$1 at $2"
+          }
+          if [ -f src/craft-i18n.rev ]; then
+            fetch craft-i18n "$(tr -d '[:space:]' < src/craft-i18n.rev)" CRAFT_I18N
+          fi
+          release=src/.github/workflows/release.yml
+          if grep -Eq '^ +web-craft-fonts: true' "$release"; then
+            fetch craft-fonts "$(sed -nE 's/^ +craft-fonts-ref: *([^ ]+).*/\1/p' "$release")" CRAFT_FONTS
+          fi
+
       - name: Build patched web app
         if: steps.exists.outputs.skip != 'true' && env.FROM_SOURCE == 'true'
         working-directory: src

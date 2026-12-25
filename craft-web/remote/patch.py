@@ -2,8 +2,8 @@
 
 Adds `window.craftRemote` (remote.rs) where the app has no page API of its own, and page
 storage (storage.rs, `window.craftStorage`) where supported. filmcraft, effectcraft and vectorcraft (0.16+) already
-publish `window.<app>.request`. photocraft 0.24 made its control channel desktop only, so it gets
-page storage but no `window.craftRemote`.
+publish `window.<app>.request`. photocraft 0.24 made its control channel desktop only, so
+CONTROL_GATES puts it back into the browser build first.
 """
 import pathlib
 import re
@@ -19,7 +19,63 @@ REMOTE = {
         "        app = app.with_control(crate::remote::install(&cc.egui_ctx));\n"
         "        app.renderer.keep_pixels = false;\n",
     ),
+    "photocraft": (
+        "src/main.rs",
+        "let mut app = PhotocraftApp::with_context(",
+        "                    app = app.with_control(crate::remote::install(&cc.egui_ctx));\n",
+    ),
 }
+# photocraft 0.24 compiles its control channel (crates/ui-egui/src/control.rs) for the desktop only,
+# though craft's side of it still builds for the browser. These are the gates to lift, as
+# (file under crates/ui-egui/src, text of the line each gate guards, how many of them).
+DESKTOP_ONLY = '#[cfg(not(target_arch = "wasm32"))]'
+CONTROL_GATES = [
+    ("lib.rs", "pub mod control;", 1),
+    ("lib.rs", "pub use control::{ControlRequest, ControlResponse};", 1),
+    ("lib.rs", "control: Option<craft::automation::ControlChannel>,", 1),
+    ("lib.rs", "input_queued_for: Option<InputTarget>,", 1),
+    ("lib.rs", "struct InputTarget {", 1),
+    ("app.rs", "mod control;", 1),
+    ("app.rs", "control: None,", 1),
+    ("app.rs", "input_queued_for: None,", 1),
+    ("app.rs", "self.close_control();", 1),
+    ("app.rs", "self.withdraw_stale_input(ctx);", 1),
+    ("app/frame.rs", "self.drain_control(ctx);", 1),
+    ("app/frame.rs", "let capture_unissued = self.poll_captures(ctx);", 1),
+    ("app/frame.rs", "self.note_capture_pass(&ctx);", 1),
+    ("app/frame.rs", "if self.input_queued_for.is_some()", 1),
+    ("app/frame.rs", "self.poll_input(&ctx);", 1),
+    ("app/frame.rs", "self.issue_captures(&ctx);", 1),
+    ("dialogs.rs", "if app.automation_input", 2),
+    ("dialogs/camera_raw_ui/menu.rs", "use super::{dismiss, take_with};", 1),
+    ("dialogs/camera_raw_ui/menu.rs", "let request = workspace_request;", 1),
+    ("dialogs/camera_raw_ui/menu.rs", "fn workspace_request(", 1),
+    ("dialogs/wide_angle_ui.rs", "let request = workspace_request;", 1),
+    ("dialogs/wide_angle_ui.rs", "fn workspace_request(", 1),
+    ("dialogs/distort_ui.rs", "fn workspace_open(", 1),
+    ("dialogs/distort_ui.rs", "let hosted = ", 1),
+    ("dialogs/distort_ui.rs", "if ui.is_some() && workspace_open(app, id) => ", 5),
+]
+# The browser's stand-ins for the gated lines above, and a gated block: (file, old text, new text).
+CONTROL_STAND_INS = [
+    (
+        "jobs_ui.rs",
+        f"    {DESKTOP_ONLY}\n    {{\n        use craft::automation::control::result_reply;\n",
+        "    {\n        use craft::automation::control::result_reply;\n",
+    ),
+    # The link to the ArtCraft Launcher and its agents switch: a browser tab has neither.
+    ("control/inspect.rs", "fn agent_link_json(", f"{DESKTOP_ONLY}\nfn agent_link_json("),
+    ("control/inspect.rs", '"agentLink": agent_link_json(app),', '"agentLink": Value::Null,'),
+    ("app/frame.rs", '        #[cfg(target_arch = "wasm32")]\n        let capture_unissued = false;\n', ""),
+    *(
+        (f"dialogs/{name}", old, new)
+        for name in ("camera_raw_ui/menu.rs", "wide_angle_ui.rs")
+        for old, new in (
+            ('    #[cfg(target_arch = "wasm32")]\n    let request = browser_workspace_request;\n', ""),
+            ('#[cfg(any(target_arch = "wasm32", test))]\nfn browser_workspace_request(', "#[cfg(test)]\nfn browser_workspace_request("),
+        )
+    ),
+]
 # app: (file declaring `mod web;`, [(file, old text or pattern, new)])
 STORAGE = {
     "photocraft": (
@@ -96,6 +152,22 @@ def after_line(path, needle, hook):
     path.write_text("".join(lines), encoding="utf-8")
 
 
+def ungate(path, needle, count):
+    """Remove the desktop-only gate from the `count` lines that hold `needle`."""
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    gates = []
+    for i, line in enumerate(lines):
+        if line.strip() != DESKTOP_ONLY:
+            continue
+        # Other attributes and comments may stand between the gate and its line.
+        guarded = next((l for l in lines[i + 1 :] if not l.lstrip().startswith(("#[", "//"))), "")
+        if needle in guarded:
+            gates.append(i)
+    if len(gates) != count:
+        sys.exit(f"patch.py: {path} has {len(gates)} desktop-only gates, not {count}, on:\n{needle}")
+    path.write_text("".join(l for i, l in enumerate(lines) if i not in gates), encoding="utf-8")
+
+
 def add_module(root, crate, mod_file, name, ui):
     here = pathlib.Path(__file__).parent
     template = here / f"{name}-{crate.name.removesuffix('-web')}.rs"
@@ -107,6 +179,12 @@ def add_module(root, crate, mod_file, name, ui):
 app, root = sys.argv[1], pathlib.Path(sys.argv[2])
 crate = root / "apps" / f"{app}-web"
 ui = f"{app}_ui_egui"
+if app == "photocraft":
+    source = root / "crates/ui-egui/src"
+    for file, needle, count in CONTROL_GATES:
+        ungate(source / file, needle, count)
+    for file, old, new in CONTROL_STAND_INS:
+        edit(source / file, old, new)
 if app in REMOTE:
     mod_file, needle, hook = REMOTE[app]
     add_module(root, crate, f"apps/{app}-web/{mod_file}", "remote", ui)
