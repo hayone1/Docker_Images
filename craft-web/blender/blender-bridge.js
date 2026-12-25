@@ -1,4 +1,4 @@
-// Blender (HeyPuter/blender-wasm) as a craft app: window.blender for craft-remote.js (the agent's
+// Blender (HeyPuter/blender-wasm) in the browser: window.blender for craft-remote.js (the agent's
 // requests) and craft-files.js (files in and out). bridge.py answers the requests inside Blender;
 // the two sides swap JSON files in the page's in-memory file system. BRIDGE_PY is bridge.py's text,
 // put in by inject.py.
@@ -141,7 +141,10 @@
   // ---- files ------------------------------------------------------------------------------------
   async function addFile(file, name) {
     const path = `${WORK}/${String(name || file.name).split(/[\\/]/).pop().replace(/[^\w.() -]/g, "_")}`;
-    fs().writeFile(path, new Uint8Array(await file.arrayBuffer()));
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    // This build's writeFile adds to a file that is already there, so remove the old one first.
+    if (read(path)) fs().unlink(path);
+    fs().writeFile(path, bytes);
     return { path, ...(await request("open_file", { path })) };
   }
 
