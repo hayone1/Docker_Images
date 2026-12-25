@@ -4,8 +4,8 @@
 //
 //   {op: "put", upload, name, data, done}  a file from the editor, in base64 parts. On the last
 //       part the app gets the file: VectorCraft opens it, FilmCraft imports it (a .fcproj opens),
-//       EffectCraft adds it to its file table and opens or imports it, and the other apps get it
-//       as a file dropped on the app.
+//       EffectCraft adds it to its file table and opens or imports it, Blender opens or imports it,
+//       and the other apps get it as a file dropped on the app.
 //   {op: "list"}  the files the app saved, exported or rendered, and FilmCraft's and EffectCraft's
 //       own file tables. On the web every app saves by downloading; the downloads are kept here.
 //   {op: "read", name, offset, length}  part of one of those files, in base64.
@@ -15,7 +15,7 @@
 // editor copies them into its workspace. Downloads at other times go on as before and are kept too.
 (() => {
   const app = document.currentScript.dataset.app;
-  const title = { photocraft: "PhotoCraft", vectorcraft: "VectorCraft", lightcraft: "LightCraft", filmcraft: "FilmCraft", effectcraft: "EffectCraft", wordcraft: "WordCraft", gridcraft: "GridCraft", deckcraft: "DeckCraft" }[app] ?? app;
+  const title = { photocraft: "PhotoCraft", vectorcraft: "VectorCraft", lightcraft: "LightCraft", filmcraft: "FilmCraft", effectcraft: "EffectCraft", wordcraft: "WordCraft", gridcraft: "GridCraft", deckcraft: "DeckCraft", blender: "Blender" }[app] ?? app;
   const KEEP_FILES = 32;
   const KEEP_BYTES = 1 << 30;
   // After a request: downloads the app starts a moment later (a paced click, the next frame).
@@ -123,6 +123,10 @@
       if (load?.error) throw new Error(`EffectCraft didn't start: ${load.error}`);
       return load?.readyMs !== undefined;
     },
+    blender: () => {
+      if (window.blender?.problem) throw new Error(window.blender.problem);
+      return window.blender?.ready;
+    },
   };
   async function started() {
     const ready = READY[app];
@@ -156,6 +160,9 @@
         ...about, path,
         result: `EffectCraft keeps the file at ${path} in its file table and opens it (.ecproj) or imports it. Name ${path} in EffectCraft's tools.`,
       };
+    }
+    if (app === "blender") {
+      return { ...about, ...(await api.addFile(file, file.name)), result: "Blender opened the .blend, imported the model, or kept the file at `path`." };
     }
     await drop(file);
     return { ...about, result: `${title} got the file as a file dropped on the app.` };

@@ -165,7 +165,7 @@
   async function hostSave({ name, saveAs, bytes, id }) {
     name = String(name ?? "").split(/[\\/]/).pop() || "Untitled";
     const blob = new Blob([bytes]);
-    const saved = () => { if (id != null) canvas.dispatchEvent(new CustomEvent(`${app}:saved`, { detail: { id } })); };
+    const saved = () => { if (id != null) canvas?.dispatchEvent(new CustomEvent(`${app}:saved`, { detail: { id } })); };
     if (!lending) return download(name, blob), saved();
     window.craftFiles?.keep(name, blob);
     const own = !saveAs && doc && doc.name === name;
@@ -178,9 +178,11 @@
       saved();
     } catch (e) {
       console.warn(`craft-embed: ${name} wasn't saved: ${e?.message ?? e}`);
-      canvas.dispatchEvent(new CustomEvent(`${app}:failed`, { detail: { error: String(e?.message ?? e), id } }));
+      canvas?.dispatchEvent(new CustomEvent(`${app}:failed`, { detail: { error: String(e?.message ?? e), id } }));
     }
   }
+  // Blender has no canvas events: blender-bridge.js calls this with a file that Blender saved.
+  if (app === "blender") window.craftHostSave = hostSave;
   if (HOST_APPS.has(app)) {
     // The app reads data-host when it starts, after the page is parsed.
     const attach = () => {
@@ -210,6 +212,7 @@
       }
       try {
         await window.craftFiles.give(new File([f.bytes], String(f.name), { type: f.type || "" }));
+        if (/\.blend$/i.test(f.name) && typeof f.path === "string") doc = { name: String(f.name), path: f.path };
       } catch (e) {
         console.warn(`craft-embed: ${f.name} didn't open: ${e?.message ?? e}`);
       }
@@ -260,6 +263,7 @@
         for (const f of files) hostOpen(f.name, f.bytes, f.path);
         return;
       }
+      if (app === "blender") return void openFiles(files);
       const dt = new DataTransfer();
       for (const f of files) dt.items.add(new File([f.bytes], f.name, { type: f.type || "" }));
       for (const type of ["dragenter", "dragover", "drop"]) send(type, dt);

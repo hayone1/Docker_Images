@@ -27,6 +27,8 @@ COPY package.json ./
 RUN npm install --omit=dev && npm cache clean --force
 COPY --from=cli /out/ /usr/local/bin/
 COPY relay.mjs storage.mjs ./
+COPY --chmod=755 blender-cli.mjs ./
+RUN ln -s /app/blender-cli.mjs /usr/local/bin/blender-cli
 USER node
 EXPOSE 8080
 CMD ["node", "relay.mjs"]
